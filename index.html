@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroNode RL — Autonomous Airport Ground Traffic Co-Pilot</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- 1. ÜST MENÜ (NAVIGATION BAR) -->
+  <header class="navbar">
+    <div class="logo">
+      <span class="pulse-dot"></span>
+      <span>AERONODE <strong>RL</strong></span>
+      <span class="team-badge">TEAM AEROLOGIC</span>
+    </div>
+    <nav class="nav-links">
+      <a href="#architecture">Architecture</a>
+      <a href="#simulator">IST Digital Twin</a>
+      <a href="#calculator">Impact Calculator</a>
+    </nav>
+  </header>
+
+  <!-- 2. ANA VİTRİN (HERO SECTION) -->
+  <section class="hero">
+    <div class="pill">CONRAD CHALLENGE 2026–2027 • AEROSPACE & AVIATION</div>
+    <h1>Eliminating Runway Queues with <span class="gradient-text">Safe Reinforcement Learning</span></h1>
+    <p class="hero-sub">
+      An AI-driven Human-in-the-Loop decision-support system modeled on Istanbul Airport (IST). 
+      AeroNode RL coordinates gate-hold times and multi-runway routing under a deterministic Safety Shield.
+    </p>
+    <div class="hero-actions">
+      <a href="#simulator" class="btn-primary">Launch Live IST Simulation</a>
+      <a href="#architecture" class="btn-secondary">Explore System Design</a>
+    </div>
+
+    <!-- KANITLANMIŞ PERFORMANS METRİKLERİ -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-num">-18%</div>
+        <div class="stat-label">Peak-Hour Fuel Burn</div>
+        <div class="stat-note">vs. Dynamic Baseline Rules</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">-19%</div>
+        <div class="stat-label">Operational Cost</div>
+        <div class="stat-note">-44% vs. Static Runway Split</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">1,212</div>
+        <div class="stat-label">IST Graph Nodes</div>
+        <div class="stat-note">5 Runways & 87 Gates Modeled</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">0</div>
+        <div class="stat-label">Safety Violations</div>
+        <div class="stat-note">Deterministic Safety Shield</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. SİSTEM MİMARİSİ (3 TEMEL YENİLİK) -->
+  <section id="architecture" class="section">
+    <div class="section-header">
+      <h2>How AeroNode RL Solves Ground Congestion</h2>
+      <p>Three core engineering pillars built for real-world air traffic control integration.</p>
+    </div>
+
+    <div class="cards-3">
+      <div class="feature-card">
+        <div class="card-tag">01 // VIRTUAL QUEUING</div>
+        <h3>Engine-Off Gate Hold (0 kg/s)</h3>
+        <p>
+          Instead of letting aircraft idle in long runway queues burning 12+ kg/min of jet fuel, 
+          our PPO policy holds departures at the gate with engines off until a clear taxi slot opens.
+        </p>
+      </div>
+
+      <div class="feature-card">
+        <div class="card-tag">02 // MULTI-RUNWAY PPO</div>
+        <h3>Dynamic Load & Wake Balancing</h3>
+        <p>
+          Trained on Istanbul Airport’s OpenStreetMap topology, the agent balances heavy and medium aircraft 
+          across parallel runways while respecting mandatory +45s wake turbulence separation.
+        </p>
+      </div>
+
+      <div class="feature-card">
+        <div class="card-tag">03 // AVIATION COMPLIANCE</div>
+        <h3>Deterministic Safety Shield</h3>
+        <p>
+          Built as a Human-in-the-Loop co-pilot for ATC controllers. Every AI action passes through a formal 
+          verification shield that automatically overrides any conflicting command into a safe HOLD.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. ADIM 2 İÇİN HAZIRLANAN CANLI SİMÜLATÖR ALANI -->
+  <section id="simulator" class="section">
+    <div class="section-header">
+      <h2>Istanbul Airport (IST) Digital Twin Simulator</h2>
+      <p>Side-by-side comparison: Classic FCFS vs. AeroNode RL Policy (Next Step: sim.js)</p>
+    </div>
+    <div id="sim-stage" class="placeholder-box">
+      <span>[ Step 2 Ready: Interactive 3-Runway IST Canvas & Live Telemetry will mount here ]</span>
+    </div>
+  </section>
+
+  <!-- 5. ADIM 3 İÇİN HAZIRLANAN TASARRUF HESAPLAYICISI ALANI -->
+  <section id="calculator" class="section">
+    <div class="section-header">
+      <h2>Airport Fuel & Carbon Impact Calculator</h2>
+      <p>Estimate annual Jet-A1 fuel and CO2 savings based on daily flight volume (Next Step: Step 3)</p>
+    </div>
+    <div id="calc-stage" class="placeholder-box">
+      <span>[ Step 3 Ready: Interactive Airport Savings Sliders will mount here ]</span>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>AeroNode RL • Developed by Team AeroLogic (Kabataş Erkek Lisesi, Istanbul) • Conrad Challenge 2026–2027</p>
+  </footer>
+<script src="sim.js"></script>
+<script src="calculator.js"></script>
+</body>
+</html>
