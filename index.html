@@ -1,128 +1,260 @@
-<!DOCTYPE html>
+<<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AeroNode RL — Autonomous Airport Ground Traffic Co-Pilot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div class="bg-orb orb-1" aria-hidden="true"></div>
+  <div class="bg-orb orb-2" aria-hidden="true"></div>
 
-  <!-- 1. ÜST MENÜ (NAVIGATION BAR) -->
+  <!-- 1. NAVIGATION BAR -->
   <header class="navbar">
-    <div class="logo">
+    <a href="#" class="logo">
       <span class="pulse-dot"></span>
       <span>AERONODE <strong>RL</strong></span>
       <span class="team-badge">TEAM AEROLOGIC</span>
-    </div>
+    </a>
     <nav class="nav-links">
       <a href="#architecture">Architecture</a>
       <a href="#simulator">IST Digital Twin</a>
       <a href="#calculator">Impact Calculator</a>
+      <a href="#video">Pitch Video</a>
+      <a href="#team">Team</a>
     </nav>
   </header>
 
-  <!-- 2. ANA VİTRİN (HERO SECTION) -->
+  <!-- 2. HERO SECTION -->
   <section class="hero">
-    <div class="pill">CONRAD CHALLENGE 2026–2027 • AEROSPACE & AVIATION</div>
-    <h1>Eliminating Runway Queues with <span class="gradient-text">Safe Reinforcement Learning</span></h1>
-    <p class="hero-sub">
-      An AI-driven Human-in-the-Loop decision-support system modeled on Istanbul Airport (IST). 
-      AeroNode RL coordinates gate-hold times and multi-runway routing under a deterministic Safety Shield.
-    </p>
-    <div class="hero-actions">
-      <a href="#simulator" class="btn-primary">Launch Live IST Simulation</a>
-      <a href="#architecture" class="btn-secondary">Explore System Design</a>
+    <div class="radar-rings" aria-hidden="true">
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
     </div>
 
-    <!-- KANITLANMIŞ PERFORMANS METRİKLERİ -->
+    <div class="pill">
+      <span class="pill-dot"></span>
+      CONRAD CHALLENGE 2026–2027 • AEROSPACE &amp; AVIATION
+    </div>
+
+    <h1>Eliminating Runway Queues with <span class="gradient-text">Safe Reinforcement Learning</span></h1>
+
+    <p class="hero-sub">
+      A zero-infrastructure, Human-in-the-Loop airport ground traffic co-pilot modeled on Istanbul Airport (IST).
+      AeroNode RL turns tarmac idling into engine-off gate holds under a mathematically deterministic Safety Shield.
+    </p>
+
+    <div class="hero-actions">
+      <a href="#simulator" class="btn-primary">
+        <span>Launch Live IST Simulation</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </a>
+      <a href="#calculator" class="btn-secondary">Estimate Hub Fuel &amp; CO₂ ROI</a>
+    </div>
+
+    <!-- CALIBRATED PERFORMANCE METRICS -->
     <div class="stats-grid">
       <div class="stat-card">
-        <div class="stat-num">-18%</div>
-        <div class="stat-label">Peak-Hour Fuel Burn</div>
-        <div class="stat-note">vs. Dynamic Baseline Rules</div>
+        <div class="stat-kicker">PEAK CONGESTION</div>
+        <div class="stat-num">-18.2%</div>
+        <div class="stat-label">Taxi Fuel Burn Reduction</div>
+        <div class="stat-note">-9.4% under Normal Operations</div>
       </div>
       <div class="stat-card">
-        <div class="stat-num">-19%</div>
-        <div class="stat-label">Operational Cost</div>
-        <div class="stat-note">-44% vs. Static Runway Split</div>
+        <div class="stat-kicker">HUB CLIMATE &amp; ROI</div>
+        <div class="stat-num">$6M–$13M</div>
+        <div class="stat-label">Annual Savings / Mega-Hub</div>
+        <div class="stat-note">19k–44k Metric Tons CO₂ Avoided</div>
       </div>
       <div class="stat-card">
+        <div class="stat-kicker">DIGITAL TWIN SCALE</div>
         <div class="stat-num">1,212</div>
-        <div class="stat-label">IST Graph Nodes</div>
-        <div class="stat-note">5 Runways & 87 Gates Modeled</div>
+        <div class="stat-label">IST Directed Graph Nodes</div>
+        <div class="stat-note">5 Runways &amp; 87 Gates Modeled</div>
       </div>
-      <div class="stat-card">
+      <div class="stat-card stat-card-safe">
+        <div class="stat-kicker safe-kicker">FORMAL VERIFICATION</div>
         <div class="stat-num">0</div>
         <div class="stat-label">Safety Violations</div>
-        <div class="stat-note">Deterministic Safety Shield</div>
+        <div class="stat-note">Deterministic Safety Shield (&lt;5 ms)</div>
       </div>
     </div>
   </section>
 
-  <!-- 3. SİSTEM MİMARİSİ (3 TEMEL YENİLİK) -->
+  <!-- 3. SYSTEM ARCHITECTURE -->
   <section id="architecture" class="section">
     <div class="section-header">
+      <div class="section-kicker">SYSTEM ARCHITECTURE</div>
       <h2>How AeroNode RL Solves Ground Congestion</h2>
-      <p>Three core engineering pillars built for real-world air traffic control integration.</p>
+      <p>Zero concrete, zero aircraft retrofits — an intelligent, safety-verified decision layer built for A-CDM control towers.</p>
+    </div>
+
+    <!-- 4-STAGE VISUAL PIPELINE -->
+    <div class="pipeline-strip">
+      <div class="pipe-node">
+        <div class="pipe-step">STAGE 01</div>
+        <h4>IST Digital Twin</h4>
+        <p>1,212 nodes, live A-CDM / ADS-B state &amp; fleet weight mix</p>
+      </div>
+      <div class="pipe-arrow" aria-hidden="true">→</div>
+      <div class="pipe-node">
+        <div class="pipe-step">STAGE 02</div>
+        <h4>PPO RL Agent</h4>
+        <p>Dynamic pushback timing &amp; 3-runway load balancing</p>
+      </div>
+      <div class="pipe-arrow" aria-hidden="true">→</div>
+      <div class="pipe-node pipe-shield">
+        <div class="pipe-step">STAGE 03 • HARD GATE</div>
+        <h4>Safety Shield</h4>
+        <p>ICAO wake separation (+42s/+24s) &amp; anti-deadlock check</p>
+      </div>
+      <div class="pipe-arrow" aria-hidden="true">→</div>
+      <div class="pipe-node">
+        <div class="pipe-step">STAGE 04</div>
+        <h4>HITL Gate Hold</h4>
+        <p>Engine-off TSAT advisory with 100% ATC approval</p>
+      </div>
     </div>
 
     <div class="cards-3">
       <div class="feature-card">
+        <div class="card-icon icon-blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </div>
         <div class="card-tag">01 // VIRTUAL QUEUING</div>
-        <h3>Engine-Off Gate Hold (0 kg/s)</h3>
+        <h3>Engine-Off Gate Hold (APU Only)</h3>
         <p>
-          Instead of letting aircraft idle in long runway queues burning 12+ kg/min of jet fuel, 
-          our PPO policy holds departures at the gate with engines off until a clear taxi slot opens.
+          Instead of releasing flights under legacy FCFS rules to idle near runway thresholds burning Jet A-1 fuel,
+          our PPO policy holds departures at the gate with main engines off until an unobstructed taxi slot opens.
         </p>
       </div>
 
       <div class="feature-card">
+        <div class="card-icon icon-cyan">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16M4 12h10M4 5h16"/><circle cx="18" cy="12" r="2"/></svg>
+        </div>
         <div class="card-tag">02 // MULTI-RUNWAY PPO</div>
-        <h3>Dynamic Load & Wake Balancing</h3>
+        <h3>Dynamic Load &amp; Wake Balancing</h3>
         <p>
-          Trained on Istanbul Airport’s OpenStreetMap topology, the agent balances heavy and medium aircraft 
-          across parallel runways while respecting mandatory +45s wake turbulence separation.
+          Calibrated on Istanbul Airport’s 1,212-node directed topology (549,319 annual movements), the policy balances
+          Heavy and Medium aircraft across parallel runways while enforcing ICAO +42s / +24s wake-turbulence separation.
         </p>
       </div>
 
       <div class="feature-card">
+        <div class="card-icon icon-green">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
+        </div>
         <div class="card-tag">03 // AVIATION COMPLIANCE</div>
         <h3>Deterministic Safety Shield</h3>
         <p>
-          Built as a Human-in-the-Loop co-pilot for ATC controllers. Every AI action passes through a formal 
-          verification shield that automatically overrides any conflicting command into a safe HOLD.
+          Built as an EASA-aligned Human-in-the-Loop co-pilot. Every stochastic PPO action passes through a hard
+          deterministic verifier (&lt;5 ms) that blocks taxiway or wake conflicts and keeps human ATC in final command.
         </p>
       </div>
     </div>
   </section>
 
-  <!-- 4. ADIM 2 İÇİN HAZIRLANAN CANLI SİMÜLATÖR ALANI -->
+  <!-- 4. LIVE IST DIGITAL TWIN SIMULATOR -->
   <section id="simulator" class="section">
     <div class="section-header">
+      <div class="section-kicker">INTERACTIVE VALIDATION</div>
       <h2>Istanbul Airport (IST) Digital Twin Simulator</h2>
-      <p>Side-by-side comparison: Classic FCFS vs. AeroNode RL Policy (Next Step: sim.js)</p>
+      <p>Side-by-side real-time A/B benchmark: Legacy FCFS surface dispatch vs. AeroNode RL with Deterministic Safety Shielding.</p>
     </div>
     <div id="sim-stage" class="placeholder-box">
-      <span>[ Step 2 Ready: Interactive 3-Runway IST Canvas & Live Telemetry will mount here ]</span>
+      <span>Loading Istanbul Airport (IST) Digital Twin Simulator...</span>
     </div>
   </section>
 
-  <!-- 5. ADIM 3 İÇİN HAZIRLANAN TASARRUF HESAPLAYICISI ALANI -->
+  <!-- 5. AIRPORT FUEL & CARBON IMPACT CALCULATOR -->
   <section id="calculator" class="section">
     <div class="section-header">
-      <h2>Airport Fuel & Carbon Impact Calculator</h2>
-      <p>Estimate annual Jet-A1 fuel and CO2 savings based on daily flight volume (Next Step: Step 3)</p>
+      <div class="section-kicker">ECONOMIC &amp; CLIMATE MODEL</div>
+      <h2>Airport Fuel &amp; Carbon Impact Calculator</h2>
+      <p>Estimate annual Jet A-1 savings, CO₂ reductions, and Tier-1 hub ROI using EUROCONTROL &amp; ICAO benchmarks.</p>
     </div>
     <div id="calc-stage" class="placeholder-box">
-      <span>[ Step 3 Ready: Interactive Airport Savings Sliders will mount here ]</span>
+      <span>Loading Interactive Impact Calculator...</span>
     </div>
   </section>
 
-  <footer class="footer">
-    <p>AeroNode RL • Developed by Team AeroLogic (Kabataş Erkek Lisesi, Istanbul) • Conrad Challenge 2026–2027</p>
-  </footer>
-<script src="sim.js"></script>
-<script src="calculator.js"></script>
-</body>
-</html>
+  <!-- 6. INNOVATION PITCH VIDEO SECTION -->
+  <section id="video" class="section">
+    <div class="section-header">
+      <div class="section-kicker">INNOVATION STAGE SHOWCASE</div>
+      <h2>Pitch Video &amp; Live Prototype Walkthrough</h2>
+      <p>See how AeroNode RL eliminates runway idling and guarantees zero-violation ground traffic control.</p>
+    </div>
+    <div class="video-card">
+      <!--
+        VIDEO HAZIR OLUNCA: "video-placeholder" div'ini sil, alttaki <iframe> yorumunu aç
+        ve YOUTUBE_VIDEO_ID yerine YouTube Unlisted video kimliğini yaz.
+      -->
+      <!--
+      <div class="video-embed-wrap">
+        <iframe
+          src="https://www.youtube.com/embed/YOUTUBE_VIDEO_ID"
+          title="AeroNode RL — Conrad Challenge Innovation Video"
+          frameborder="0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen>
+        </iframe>
+      </div>
+      -->
+      <div class="video-placeholder">
+        <div class="play-ring" aria-hidden="true">▶</div>
+        <div class="video-badge">CONRAD CHALLENGE 2026–2027 • OFFICIAL DEMO</div>
+        <h3>Innovation Video Showcase Ready</h3>
+        <p>
+          Full technical walkthrough covering the IST 1,212-node digital twin, PPO + Deterministic Safety Shield,
+          and Shadow-Mode airport tower deployment roadmap.
+        </p>
+        <a href="#simulator" class="btn-secondary">Explore the Live Radar Above</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. TEAM AEROLOGIC SECTION -->
+  <section id="team" class="section">
+    <div class="section-header">
+      <div class="section-kicker">THE BUILDERS</div>
+      <h2>Meet Team AeroLogic</h2>
+      <p>Kabataş Erkek Lisesi • Istanbul, Türkiye — Engineering Practical AI for Climate-Smart Aviation.</p>
+    </div>
+
+    <div class="team-layout">
+      <div class="team-photo-card">
+        <!--
+          TAKIM FOTOĞRAFI ÇEKİLİNCE: Klasöre "team-photo.jpg" koy, alttaki <img> yorumunu aç
+          ve "team-photo-fallback" div'ini sil.
+        -->
+        <!-- <img src="team-photo.jpg" alt="Team AeroLogic — Mehmet Emin Toprakoğlu and Ayhan Efe Güner" class="team-photo-img" /> -->
+        <div class="team-photo-fallback">
+          <div class="team-monogram">AL</div>
+          <div class="team-school">Kabataş Erkek Lisesi</div>
+          <div class="team-loc">Istanbul, Türkiye • Entry ID 19706</div>
+          <div class="team-mentor-note">Advised by voluntary computer engineering mentorship</div>
+        </div>
+      </div>
+
+      <div class="team-members">
+        <div class="member-card">
+          <div class="member-role">TEAM LEAD • SYSTEMS ARCHITECTURE &amp; RL ENGINEERING</div>
+          <h3>Mehmet Emin Toprakoğlu</h3>
+          <p>
+            Leads reinforcement learning policy design (PPO), deterministic Safety Shield verification,
+            1,212-node Istanbul Airport digital twin simulation engineering, and web platform development.
+          </p>
+        </div>
+
+        <div class="member-card">
+          <div class="member-role">AVIATION DOMAIN RESEARCH &amp; BUSINESS STRATEGY</div>
+          <h3>Ayhan Efe Güner</h3>
+          <p>
+            Leads aviation operations research, EUROCONTROL &

@@ -1,7 +1,7 @@
 (() => {
   // ============================================================================
-  // AERONODE RL — ISTANBUL AIRPORT (IST) DIGITAL TWIN SIMULATION ENGINE (v2.4.2)
-  // Calibrated IST Taxi Kinematics (~18.2% Peak / ~9.4% Normal) + Responsive Grid
+  // AERONODE RL — ISTANBUL AIRPORT (IST) DIGITAL TWIN SIMULATION ENGINE (v3.0)
+  // Calibrated IST Kinematics (~18.2% Peak / ~9.4% Normal) + Directional Jet Radar
   // ============================================================================
 
   const MAX_SIM_T = 255;
@@ -119,7 +119,7 @@
 
   function interpolatePolyline(nodeNames, progress) {
     const clamped = Math.max(0, Math.min(1, progress));
-    if (nodeNames.length === 1) return NODES[nodeNames[0]];
+    if (nodeNames.length === 1) return [NODES[nodeNames[0]][0], NODES[nodeNames[0]][1], 0];
     const totalLen = polylineLength(nodeNames);
     let targetDist = clamped * totalLen;
 
@@ -129,11 +129,12 @@
       const segLen = Math.hypot(x2 - x1, y2 - y1);
       if (targetDist <= segLen || i === nodeNames.length - 2) {
         const ratio = segLen > 0 ? Math.min(1, targetDist / segLen) : 0;
-        return [x1 + (x2 - x1) * ratio, y1 + (y2 - y1) * ratio];
+        return [x1 + (x2 - x1) * ratio, y1 + (y2 - y1) * ratio, Math.atan2(y2 - y1, x2 - x1)];
       }
       targetDist -= segLen;
     }
-    return NODES[nodeNames[nodeNames.length - 1]];
+    const last = NODES[nodeNames[nodeNames.length - 1]];
+    return [last[0], last[1], 0];
   }
 
   function runSimulation(flights, mode, maxT = MAX_SIM_T) {
@@ -151,8 +152,7 @@
       if (f.type === "DEP") {
         if (mode === "fcfs") {
           const rwy = "35R";
-          const baseRoute = DEP_ROUTES[`${f.gate}-${rwy}`];
-          const fullGroundRoute = [...baseRoute, "RWY_35R_START"];
+          const fullGroundRoute = [...DEP_ROUTES[`${f.gate}-${rwy}`], "RWY_35R_START"];
           const taxiDur = Math.max(16, Math.round(polylineLength(fullGroundRoute) / 16.5));
           const pushback = f.ready;
           const arrHp = pushback + taxiDur;
@@ -177,9 +177,7 @@
             const wakeSep = lastCat === "HEAVY" ? 42 : 22;
             const earliestTo = Math.max(f.ready + taxiDur, lastT + wakeSep);
             const score = earliestTo + taxiDur * 0.25;
-            if (!best || score < best.score) {
-              best = { score, earliestTo, rwy, fullGroundRoute, taxiDur, useHm };
-            }
+            if (!best || score < best.score) best = { score, earliestTo, rwy, fullGroundRoute, taxiDur, useHm };
           });
 
           let { earliestTo: rwyStart, rwy, fullGroundRoute, taxiDur, useHm } = best;
@@ -277,7 +275,6 @@
     });
 
     const perFlightFuelAtT = plans.map(() => new Float64Array(maxT + 1));
-
     const frames = [];
     let cumFuel = 0;
     let totalQueueWait = 0;
@@ -299,30 +296,26 @@
             if (t < p.pushback) {
               stepFuel = p.apuFuelRate;
               const [x, y] = NODES[p.gate];
-              aircraft.push({ ...p, x, y, state: "GATE_HOLD", queueSlot: 0, activePath: p.groundRoute });
+              aircraft.push({ ...p, x, y, heading: 0, state: "GATE_HOLD", queueSlot: 0, activePath: p.groundRoute });
             } else if (t <= p.arrHp) {
               stepFuel = p.taxiFuelRate;
               const prog = (t - p.pushback) / Math.max(1, p.arrHp - p.pushback);
-              const [x, y] = interpolatePolyline(p.groundRoute, prog);
-              aircraft.push({ ...p, x, y, state: "TAXI", queueSlot: 0, activePath: p.groundRoute });
+              const [x, y, heading] = interpolatePolyline(p.groundRoute, prog);
+              aircraft.push({ ...p, x, y, heading, state: "TAXI", queueSlot: 0, activePath: p.groundRoute });
             } else if (t < p.rwyStart) {
               stepFuel = p.idleFuelRate;
               const slot = hpQueueSlot[p.rwy]++;
               const [hx, hy] = NODES["HP_" + p.rwy];
               aircraft.push({
-                ...p,
-                x: hx - 12 - slot * 22,
-                y: hy + 9,
-                state: "QUEUE_IDLE",
-                queueSlot: slot,
-                activePath: p.groundRoute
+                ...p, x: hx - 12 - slot * 24, y: hy + 9, heading: 0,
+                state: "QUEUE_IDLE", queueSlot: slot, activePath: p.groundRoute
               });
             } else {
               stepFuel = p.taxiFuelRate * 1.25;
               const prog = (t - p.rwyStart) / 18.0;
               const startNode = p.useHm ? "RWY_35R_HM" : `RWY_${p.rwy}_START`;
-              const [x, y] = interpolatePolyline([startNode, `RWY_${p.rwy}_END`], prog);
-              aircraft.push({ ...p, x, y, state: "TAKEOFF", queueSlot: 0, activePath: [startNode, `RWY_${p.rwy}_END`] });
+              const [x, y, heading] = interpolatePolyline([startNode, `RWY_${p.rwy}_END`], prog);
+              aircraft.push({ ...p, x, y, heading, state: "TAKEOFF", queueSlot: 0, activePath: [startNode, `RWY_${p.rwy}_END`] });
               if (p.cat === "HEAVY") wakes.push({ rwy: p.rwy, rem: Math.max(0, 42 - (t - p.rwyStart)) });
             }
           } else {
@@ -336,26 +329,26 @@
               const angle = (t - p.ready) * 0.20;
               aircraft.push({
                 ...p, x: ax0 + Math.cos(angle) * 16, y: ay0 + Math.sin(angle) * 12,
-                state: "AIR_HOLD", queueSlot: 0, activePath: p.taxiRoute
+                heading: angle + Math.PI / 2, state: "AIR_HOLD", queueSlot: 0, activePath: p.taxiRoute
               });
             } else if (t <= p.touchdown) {
               stepFuel = p.airFuelRate * 0.55;
               const prog = (t - (p.touchdown - 18)) / 18.0;
               aircraft.push({
                 ...p, x: ax0 + (tx - ax0) * prog, y: ay0 + (ty - ay0) * prog,
-                state: "APPROACH", queueSlot: 0, activePath: p.taxiRoute
+                heading: Math.atan2(ty - ay0, tx - ax0), state: "APPROACH", queueSlot: 0, activePath: p.taxiRoute
               });
             } else if (t <= rolloutEnd) {
               stepFuel = p.taxiFuelRate;
               const prog = (t - p.touchdown) / Math.max(1, rolloutEnd - p.touchdown);
-              const [x, y] = interpolatePolyline(p.rolloutRoute, prog);
-              aircraft.push({ ...p, x, y, state: "LANDING_ROLL", queueSlot: 0, activePath: p.taxiRoute });
+              const [x, y, heading] = interpolatePolyline(p.rolloutRoute, prog);
+              aircraft.push({ ...p, x, y, heading, state: "LANDING_ROLL", queueSlot: 0, activePath: p.taxiRoute });
               if (p.cat === "HEAVY") wakes.push({ rwy: p.rwy, rem: Math.max(0, 42 - (t - p.touchdown)) });
             } else {
               stepFuel = p.taxiFuelRate;
               const prog = (t - rolloutEnd) / Math.max(1, p.done - rolloutEnd);
-              const [x, y] = interpolatePolyline(p.taxiRoute, prog);
-              aircraft.push({ ...p, x, y, state: "LANDING_TAXI", queueSlot: 0, activePath: p.taxiRoute });
+              const [x, y, heading] = interpolatePolyline(p.taxiRoute, prog);
+              aircraft.push({ ...p, x, y, heading, state: "LANDING_TAXI", queueSlot: 0, activePath: p.taxiRoute });
               if (p.cat === "HEAVY" && (t - p.touchdown) < 42) {
                 wakes.push({ rwy: p.rwy, rem: 42 - (t - p.touchdown) });
               }
@@ -372,22 +365,14 @@
 
     logs.sort((a, b) => a.t - b.t);
     return {
-      plans,
-      perFlightFuelAtT,
-      frames,
-      logs,
-      summary: {
-        totalFuel: Number(cumFuel.toFixed(1)),
-        queueWait: totalQueueWait,
-        shieldCount
-      }
+      plans, perFlightFuelAtT, frames, logs,
+      summary: { totalFuel: Number(cumFuel.toFixed(1)), queueWait: totalQueueWait, shieldCount }
     };
   }
 
   function buildScenarioDataset(flights) {
     const fcfs = runSimulation(flights, "fcfs");
     const rl = runSimulation(flights, "rl");
-
     const finalFcfs = Math.max(1, fcfs.summary.totalFuel);
     const finalRl = rl.summary.totalFuel;
     const terminalPct = Math.max(0, (1 - finalRl / finalFcfs) * 100);
@@ -396,21 +381,16 @@
     const stabilizedPctSeries = rl.frames.map((rFrame, t) => {
       const rFuel = rFrame.fuel;
       if (rFuel < 22) return null;
-
       let matchedFcfsFuel = 0;
       for (let i = 0; i < rl.plans.length; i++) {
         const pRl = rl.plans[i];
         if (t < pRl.ready) continue;
-
         const rlProg = Math.min(1, (t - pRl.ready) / Math.max(1, pRl.done - pRl.ready));
-        const fcfsTotalForFlight = fcfs.perFlightFuelAtT[i][MAX_SIM_T];
-        matchedFcfsFuel += fcfsTotalForFlight * rlProg;
+        matchedFcfsFuel += fcfs.perFlightFuelAtT[i][MAX_SIM_T] * rlProg;
       }
-
       const cohortPct = matchedFcfsFuel > 1
         ? Math.max(0, Math.min(35, (1 - rFuel / matchedFcfsFuel) * 100))
         : terminalPct;
-
       const blended = cohortPct * 0.4 + terminalPct * 0.6;
       emaPct += 0.08 * (blended - emaPct);
       return Number(emaPct.toFixed(1));
@@ -449,52 +429,131 @@
     const off = document.createElement("canvas");
     const ctx = setupHiDPICanvas(off, 900, 450);
 
+    // Subtle ATC Radar Grid
+    ctx.strokeStyle = "rgba(30, 41, 59, 0.45)";
+    ctx.lineWidth = 1;
+    for (let gx = 45; gx < 900; gx += 45) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, 450); ctx.stroke();
+    }
+    for (let gy = 45; gy < 450; gy += 45) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(900, gy); ctx.stroke();
+    }
+
+    // Concentric subtle radar range arcs
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
+    [160, 310, 460].forEach(r => {
+      ctx.beginPath(); ctx.arc(450, 225, r, 0, Math.PI * 2); ctx.stroke();
+    });
+
+    // Zone Frames
+    ctx.fillStyle = "rgba(29, 78, 216, 0.08)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+    ctx.lineWidth = 1;
+    ctx.fillRect(26, 40, 108, 390);
+    ctx.strokeRect(26, 40, 108, 390);
+
+    ctx.fillStyle = "#64748b";
+    ctx.font = "bold 9.5px 'JetBrains Mono', Consolas, monospace";
+    ctx.fillText("IST APRON GATES", 34, 30);
+    ctx.fillText("TAXIWAY NETWORK", 242, 30);
+    ctx.fillText("PARALLEL RUNWAYS", 625, 30);
+
+    // Parallel Runways
     [{ name: "RWY 35L", y: 90 }, { name: "RWY 35R", y: 235 }, { name: "RWY 36", y: 380 }].forEach(r => {
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(540, r.y - 16, 280, 32);
+      ctx.fillStyle = "#172033";
+      ctx.fillRect(540, r.y - 17, 280, 34);
       ctx.strokeStyle = "#475569";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(540, r.y - 16, 280, 32);
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(540, r.y - 17, 280, 34);
+
+      // Piano-key threshold markings
+      ctx.fillStyle = "#94a3b8";
+      for (let k = -11; k <= 11; k += 5.5) {
+        ctx.fillRect(545, r.y + k - 1, 10, 2);
+        ctx.fillRect(805, r.y + k - 1, 10, 2);
+      }
 
       ctx.setLineDash([12, 10]);
       ctx.beginPath();
-      ctx.moveTo(555, r.y);
-      ctx.lineTo(805, r.y);
-      ctx.strokeStyle = "#94a3b8";
+      ctx.moveTo(564, r.y);
+      ctx.lineTo(796, r.y);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = "#cbd5e1";
-      ctx.font = "bold 11px Segoe UI, sans-serif";
-      ctx.fillText(r.name, 655, r.y - 21);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 11px 'JetBrains Mono', Consolas, monospace";
+      ctx.fillText(r.name, 655, r.y - 22);
     });
 
-    ctx.strokeStyle = "#334155";
-    ctx.lineWidth = 3;
+    // Taxiway Pavement + Subtle Amber Centerline
     EDGES.forEach(([u, v]) => {
       const [x1, y1] = NODES[u], [x2, y2] = NODES[v];
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
+      ctx.strokeStyle = "#263349";
+      ctx.lineWidth = 7;
+      ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.25)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.setLineDash([]);
     });
 
+    // Nodes
     Object.entries(NODES).forEach(([name, [x, y]]) => {
       if (name.startsWith("RWY_") || name.startsWith("APP_")) return;
-      ctx.fillStyle = name.startsWith("G") ? "#1d4ed8" : "#0f172a";
-      ctx.strokeStyle = "#64748b";
+      const isGate = name.startsWith("G");
+      ctx.fillStyle = isGate ? "#1e3a8a" : "#0f172a";
+      ctx.strokeStyle = isGate ? "#60a5fa" : "#64748b";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(x, y, name.startsWith("G") ? 11 : 5.5, 0, Math.PI * 2);
+      ctx.arc(x, y, isGate ? 11 : 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = "#94a3b8";
-      ctx.font = "10px Consolas, monospace";
-      ctx.fillText(name, x - 14, y - 12);
+      ctx.font = "10px 'JetBrains Mono', Consolas, monospace";
+      ctx.fillText(name, x - 14, y - 14);
     });
 
     return off;
+  }
+
+  function drawJetIcon(ctx, x, y, heading, scale, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(heading);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.1;
+
+    // Sleek Jet Silhouette pointing right (+X)
+    ctx.beginPath();
+    ctx.moveTo(11, 0);      // Nose
+    ctx.lineTo(3, -2.2);    // Forward fuselage
+    ctx.lineTo(-2, -10.5);  // Left wing tip
+    ctx.lineTo(-5, -10.5);
+    ctx.lineTo(-2.5, -2.2); // Wing root
+    ctx.lineTo(-8, -2);
+    ctx.lineTo(-10.5, -5.5);// Left tailplane
+    ctx.lineTo(-12, -5.5);
+    ctx.lineTo(-10.5, 0);   // Tail center
+    ctx.lineTo(-12, 5.5);   // Right tailplane
+    ctx.lineTo(-10.5, 5.5);
+    ctx.lineTo(-8, 2);
+    ctx.lineTo(-2.5, 2.2);
+    ctx.lineTo(-5, 10.5);   // Right wing tip
+    ctx.lineTo(-2, 10.5);
+    ctx.lineTo(3, 2.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   function setSimSpeed(speedVal) {
@@ -503,12 +562,10 @@
       : Number(speedVal);
     simSpeed = [1, 2, 4].includes(parsed) ? parsed : 1;
     lastFrameTs = performance.now();
-
     if (DOM.speedBtns) {
       DOM.speedBtns.forEach(btn => {
-        const s = Number(btn.getAttribute("data-speed"));
-        const active = s === simSpeed;
-        btn.style.background = active ? "#0284c7" : "#1e293b";
+        const active = Number(btn.getAttribute("data-speed")) === simSpeed;
+        btn.style.background = active ? "linear-gradient(135deg,#0284c7,#0ea5e9)" : "#1e293b";
         btn.style.borderColor = active ? "#38bdf8" : "#334155";
         btn.style.color = active ? "#ffffff" : "#cbd5e1";
       });
@@ -518,17 +575,14 @@
   function getInterpolatedAircraft(frame0, frame1, alpha) {
     if (alpha <= 0.001 || frame0 === frame1) return frame0.aircraft;
     const nextById = new Map();
-    for (let i = 0; i < frame1.aircraft.length; i++) {
-      nextById.set(frame1.aircraft[i].id, frame1.aircraft[i]);
-    }
+    for (let i = 0; i < frame1.aircraft.length; i++) nextById.set(frame1.aircraft[i].id, frame1.aircraft[i]);
     return frame0.aircraft.map(ac => {
       const nxt = nextById.get(ac.id);
       if (!nxt) return ac;
-      return {
-        ...ac,
-        x: ac.x + (nxt.x - ac.x) * alpha,
-        y: ac.y + (nxt.y - ac.y) * alpha
-      };
+      const dx = nxt.x - ac.x;
+      const dy = nxt.y - ac.y;
+      const heading = (Math.hypot(dx, dy) > 0.25) ? Math.atan2(dy, dx) : ac.heading;
+      return { ...ac, x: ac.x + dx * alpha, y: ac.y + dy * alpha, heading };
     });
   }
 
@@ -536,78 +590,94 @@
     if (!ctx) return;
     ctx.clearRect(0, 0, 900, 450);
 
-    if (STATIC_BG.airport) {
-      ctx.drawImage(STATIC_BG.airport, 0, 0, 900, 450);
-    }
+    if (STATIC_BG.airport) ctx.drawImage(STATIC_BG.airport, 0, 0, 900, 450);
 
+    // Wake Turbulence Caution Overlay
     for (let i = 0; i < frame0.wakes.length; i++) {
       const w = frame0.wakes[i];
       const ry = w.rwy === "35L" ? 90 : (w.rwy === "35R" ? 235 : 380);
-      ctx.fillStyle = "rgba(245, 158, 11, 0.18)";
-      ctx.fillRect(540, ry - 16, 280, 32);
+      ctx.fillStyle = "rgba(245, 158, 11, 0.20)";
+      ctx.fillRect(540, ry - 17, 280, 34);
       ctx.fillStyle = "#fbbf24";
-      ctx.font = "bold 10px Consolas, monospace";
-      ctx.fillText(`WAKE SEPARATION: ${w.rem}s`, 550, ry + 30);
+      ctx.font = "bold 10px 'JetBrains Mono', Consolas, monospace";
+      ctx.fillText(`WAKE VORTEX BUFFER: ${w.rem}s`, 548, ry + 31);
     }
 
     const aircraftList = getInterpolatedAircraft(frame0, frame1, alpha);
 
+    // Highlighted Path for Selected Aircraft
     if (selectedPlane && selectedPlane.panel === canvasId) {
       const activeAc = aircraftList.find(a => a.id === selectedPlane.id);
       if (activeAc && activeAc.activePath && activeAc.activePath.length > 1) {
-        ctx.strokeStyle = canvasId === "canvasRl" ? "#10b981" : "#f59e0b";
+        ctx.strokeStyle = canvasId === "canvasRl" ? "rgba(16, 185, 129, 0.85)" : "rgba(245, 158, 11, 0.85)";
         ctx.lineWidth = 4.5;
         ctx.beginPath();
         activeAc.activePath.forEach((nodeName, idx) => {
           const [nx, ny] = NODES[nodeName];
-          if (idx === 0) ctx.moveTo(nx, ny);
-          else ctx.lineTo(nx, ny);
+          if (idx === 0) ctx.moveTo(nx, ny); else ctx.lineTo(nx, ny);
         });
         ctx.stroke();
       }
     }
 
+    // Draw Aircraft Jets + Status Auras + Pill Callsign Tags
     for (let i = 0; i < aircraftList.length; i++) {
       const ac = aircraftList[i];
       let col = "#10b981";
-      let tag = `${ac.id} -> ${ac.rwy}`;
-      if (ac.state === "GATE_HOLD") { col = "#3b82f6"; tag = `${ac.id} [HOLD APU]`; }
-      else if (ac.state === "QUEUE_IDLE") { col = "#ef4444"; tag = `${ac.id} [IDLE]`; }
+      let tag = `${ac.id} → ${ac.rwy}`;
+      if (ac.state === "GATE_HOLD") { col = "#3b82f6"; tag = `${ac.id} [GATE HOLD]`; }
+      else if (ac.state === "QUEUE_IDLE") { col = "#ef4444"; tag = `${ac.id} [IDLING]`; }
       else if (ac.state === "AIR_HOLD") { col = "#f59e0b"; tag = `${ac.id} [AIR HOLD]`; }
       else if (ac.state === "TAKEOFF" || ac.state === "APPROACH" || ac.state === "LANDING_ROLL") {
-        col = "#a855f7"; tag = `${ac.id} [${ac.rwy}]`;
+        col = "#c084fc"; tag = `${ac.id} [${ac.rwy}]`;
       }
 
-      const rad = ac.cat === "HEAVY" ? 10 : 7;
+      const scale = ac.cat === "HEAVY" ? 1.05 : 0.82;
+      const haloR = ac.cat === "HEAVY" ? 14 : 11;
+
       if (ac.state === "QUEUE_IDLE" || ac.state === "AIR_HOLD") {
         ctx.beginPath();
-        ctx.arc(ac.x, ac.y, rad + 5 + Math.sin(simT * 0.45) * 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(239, 68, 68, 0.28)";
+        ctx.arc(ac.x, ac.y, haloR + 3 + Math.sin(simT * 0.45) * 3, 0, Math.PI * 2);
+        ctx.fillStyle = ac.state === "QUEUE_IDLE" ? "rgba(239, 68, 68, 0.30)" : "rgba(245, 158, 11, 0.28)";
         ctx.fill();
-      }
-      if (selectedPlane && selectedPlane.id === ac.id && selectedPlane.panel === canvasId) {
+      } else if (ac.state === "GATE_HOLD") {
         ctx.beginPath();
-        ctx.arc(ac.x, ac.y, rad + 7, 0, Math.PI * 2);
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 2.5;
+        ctx.arc(ac.x, ac.y, haloR + 2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(59, 130, 246, 0.22)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(96, 165, 250, 0.7)";
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
 
+      if (selectedPlane && selectedPlane.id === ac.id && selectedPlane.panel === canvasId) {
+        ctx.beginPath();
+        ctx.arc(ac.x, ac.y, haloR + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+
+      drawJetIcon(ctx, ac.x, ac.y, ac.heading || 0, scale, col);
+
+      // Callsign Pill Tag (razor-sharp readability)
+      const labelText = ac.cat === "HEAVY" ? `${tag} • H` : tag;
+      ctx.font = "bold 9.8px 'JetBrains Mono', Consolas, monospace";
+      const textW = ctx.measureText(labelText).width;
+      const labelY = (ac.state === "QUEUE_IDLE" && ac.queueSlot % 2 === 1) ? ac.y + haloR + 12 : ac.y - haloR - 7;
+      const boxX = Math.max(4, Math.min(896 - textW - 8, ac.x - textW / 2 - 4));
+      const boxY = labelY - 10;
+
+      ctx.fillStyle = "rgba(3, 7, 18, 0.82)";
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
-      ctx.arc(ac.x, ac.y, rad, 0, Math.PI * 2);
-      ctx.fillStyle = col;
+      ctx.roundRect(boxX, boxY, textW + 8, 13.5, 4);
       ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      const labelY = (ac.state === "QUEUE_IDLE" && ac.queueSlot % 2 === 1)
-        ? ac.y + rad + 13
-        : ac.y - rad - 5;
-
       ctx.fillStyle = "#f8fafc";
-      ctx.font = "bold 10.5px Segoe UI, sans-serif";
-      ctx.fillText(tag, ac.x - 24, labelY);
+      ctx.fillText(labelText, boxX + 4, labelY);
     }
   }
 
@@ -618,10 +688,8 @@
     const t1 = Math.min(MAX_SIM_T, t0 + 1);
     const alpha = simT - t0;
 
-    const f0 = data.fcfs.frames[t0];
-    const f1 = data.fcfs.frames[t1];
-    const r0 = data.rl.frames[t0];
-    const r1 = data.rl.frames[t1];
+    const f0 = data.fcfs.frames[t0], f1 = data.fcfs.frames[t1];
+    const r0 = data.rl.frames[t0],   r1 = data.rl.frames[t1];
 
     DOM.timeVal.innerText = String(t0).padStart(3, "0");
     DOM.slider.value = String(t0);
@@ -646,37 +714,32 @@
     DOM.liveFuelSub.innerText = `FCFS: ${fFuel.toFixed(1)} kg vs RL: ${rFuel.toFixed(1)} kg`;
     DOM.liveCo2Val.innerText = `${(savedKg * 3.16).toFixed(1)} kg`;
     DOM.liveDelayVal.innerText = `${data.rl.summary.queueWait}s vs ${data.fcfs.summary.queueWait}s`;
-    DOM.liveShieldVal.innerText = `${data.rl.summary.shieldCount} Active Checks`;
+    DOM.liveShieldSub.innerText = `${data.rl.summary.shieldCount} Active Conflict Overrides`;
+
+    const maxFuelRef = Math.max(1, data.fcfs.summary.totalFuel);
+    DOM.barFcfs.style.width = `${Math.min(100, (fFuel / maxFuelRef) * 100).toFixed(1)}%`;
+    DOM.barRl.style.width = `${Math.min(100, (rFuel / maxFuelRef) * 100).toFixed(1)}%`;
+    DOM.barFcfsTxt.innerText = `${fFuel.toFixed(1)} kg`;
+    DOM.barRlTxt.innerText = `${rFuel.toFixed(1)} kg (Saved ${savedKg.toFixed(1)} kg)`;
 
     const visibleLogs = data.rl.logs.filter(l => l.t <= t0).slice(-8).reverse();
     const logKey = `${scen}:${visibleLogs.length}:${visibleLogs[0] ? visibleLogs[0].t + visibleLogs[0].msg : ""}`;
     if (logKey !== lastRenderedLogKey) {
       lastRenderedLogKey = logKey;
       DOM.logBox.innerHTML = visibleLogs.map(l =>
-        `<div style="padding:2px 0; border-bottom:1px solid #111827;"><span style="color:#64748b;">[t=${String(l.t).padStart(3, "0")}s]</span> <span style="color:${l.tag === "SHIELD" ? "#38bdf8" : "#34d399"}; font-weight:600;">${l.msg}</span></div>`
+        `<div style="padding:3px 0; border-bottom:1px solid #111827;"><span style="color:#64748b;">[t=${String(l.t).padStart(3, "0")}s]</span> <span style="color:${l.tag === "SHIELD" ? "#38bdf8" : "#34d399"}; font-weight:600;">${l.msg}</span></div>`
       ).join("");
     }
   }
 
   function tickLoop(ts) {
     rafId = requestAnimationFrame(tickLoop);
-
-    if (lastFrameTs === null) {
-      lastFrameTs = ts;
-      return;
-    }
-
+    if (lastFrameTs === null) { lastFrameTs = ts; return; }
     const dtSec = Math.min((ts - lastFrameTs) / 1000, 0.05);
     lastFrameTs = ts;
-
     if (!isPlaying) return;
-
     simT += dtSec * BASE_SIM_RATE * simSpeed;
-    if (simT >= MAX_SIM_T) {
-      simT %= MAX_SIM_T;
-      lastRenderedLogKey = "";
-    }
-
+    if (simT >= MAX_SIM_T) { simT %= MAX_SIM_T; lastRenderedLogKey = ""; }
     renderSim();
   }
 
@@ -685,88 +748,110 @@
     if (!stage) return false;
 
     try {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
       const peakTarget = SIM_DATA.peak.terminalPct;
       const normTarget = SIM_DATA.normal.terminalPct;
 
       stage.className = "";
       stage.innerHTML = `
-        <div style="width:100%; max-width:100%; background:#0b1120; border:1px solid #1e293b; border-radius:14px; padding:16px; text-align:left;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding-bottom:14px; border-bottom:1px solid #1e293b; margin-bottom:14px;">
+        <div style="width:100%; background:rgba(11,17,32,0.92); backdrop-filter:blur(12px); border:1px solid rgba(148,163,184,0.18); border-radius:16px; padding:18px; text-align:left; box-shadow:0 18px 42px rgba(0,0,0,0.35);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,0.15); margin-bottom:14px;">
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <select id="simScen" style="background:#1e293b; color:#f8fafc; border:1px solid #334155; padding:7px 12px; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer;">
+              <select id="simScen" style="background:#0f172a; color:#f8fafc; border:1px solid #334155; padding:7px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;">
                 <option value="peak">Peak Wave + Heavy Wake Surge (~${peakTarget.toFixed(1)}% Target)</option>
                 <option value="normal">Normal Operations (~${normTarget.toFixed(1)}% Target)</option>
               </select>
-              <button id="simPlayBtn" type="button" style="background:#0284c7; color:#fff; border:1px solid #38bdf8; padding:7px 14px; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer;">Pause</button>
+              <button id="simPlayBtn" type="button" style="background:linear-gradient(135deg,#0284c7,#0ea5e9); color:#fff; border:1px solid #38bdf8; padding:7px 15px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;">Pause</button>
               <div style="display:inline-flex; gap:4px; background:#0f172a; padding:3px; border-radius:8px; border:1px solid #1e293b;">
                 <button type="button" class="sim-speed-opt" data-speed="1" style="background:#0284c7; color:#fff; border:1px solid #38bdf8; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">1x</button>
                 <button type="button" class="sim-speed-opt" data-speed="2" style="background:#1e293b; color:#cbd5e1; border:1px solid #334155; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">2x</button>
                 <button type="button" class="sim-speed-opt" data-speed="4" style="background:#1e293b; color:#cbd5e1; border:1px solid #334155; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">4x</button>
               </div>
-              <button id="simResetBtn" type="button" style="background:#1e293b; color:#f8fafc; border:1px solid #334155; padding:7px 12px; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer;">Reset</button>
+              <button id="simResetBtn" type="button" style="background:#1e293b; color:#f8fafc; border:1px solid #334155; padding:7px 12px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;">Reset</button>
             </div>
-            <div style="display:flex; align-items:center; gap:10px; background:#1e293b; padding:6px 12px; border-radius:7px; font-size:12px;">
-              <span>Time: <strong id="simTimeVal" style="color:#38bdf8;">000</strong>s</span>
-              <input type="range" id="simSlider" min="0" max="${MAX_SIM_T}" step="1" value="0" style="width:150px; accent-color:#38bdf8; cursor:pointer;">
+            <div style="display:flex; align-items:center; gap:10px; background:#0f172a; border:1px solid #1e293b; padding:6px 12px; border-radius:8px; font-size:12px;">
+              <span>Time: <strong id="simTimeVal" style="color:#38bdf8; font-family:'JetBrains Mono',monospace;">000</strong>s</span>
+              <input type="range" id="simSlider" min="0" max="${MAX_SIM_T}" step="1" value="0" style="width:150px;">
             </div>
           </div>
 
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap:10px; margin-bottom:14px;">
-            <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:9px; padding:10px 14px;">
-              <div style="font-size:11px; color:#94a3b8;">STABILIZED FUEL REDUCTION</div>
-              <div id="liveFuelPct" style="font-size:20px; font-weight:800; color:#10b981;">Warming up...</div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap:10px; margin-bottom:12px;">
+            <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:11px 14px;">
+              <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:#94a3b8;">STABILIZED FUEL REDUCTION</div>
+              <div id="liveFuelPct" style="font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:700; color:#34d399;">Warming up...</div>
               <div id="liveFuelSub" style="font-size:11px; color:#64748b;">FCFS: 0.0 kg vs RL: 0.0 kg</div>
             </div>
-            <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:9px; padding:10px 14px;">
-              <div style="font-size:11px; color:#94a3b8;">CO2 EMISSIONS AVOIDED</div>
-              <div id="liveCo2Val" style="font-size:20px; font-weight:800; color:#10b981;">0.0 kg</div>
-              <div style="font-size:11px; color:#64748b;">3.16 kg CO2 per kg Jet-A1</div>
+            <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:11px 14px;">
+              <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:#94a3b8;">CO₂ EMISSIONS AVOIDED</div>
+              <div id="liveCo2Val" style="font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:700; color:#34d399;">0.0 kg</div>
+              <div style="font-size:11px; color:#64748b;">3.16 kg CO₂ per kg Jet A-1</div>
             </div>
-            <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:9px; padding:10px 14px;">
-              <div style="font-size:11px; color:#94a3b8;">RUNWAY / AIR QUEUE DELAY</div>
-              <div id="liveDelayVal" style="font-size:20px; font-weight:800; color:#38bdf8;">0s vs 0s</div>
+            <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:11px 14px;">
+              <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:#94a3b8;">RUNWAY / AIR QUEUE DELAY</div>
+              <div id="liveDelayVal" style="font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:700; color:#38bdf8;">0s vs 0s</div>
               <div style="font-size:11px; color:#64748b;">AeroNode RL vs Classic FCFS</div>
             </div>
-            <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:9px; padding:10px 14px;">
-              <div style="font-size:11px; color:#94a3b8;">SAFETY SHIELD STATUS</div>
-              <div id="liveShieldVal" style="font-size:20px; font-weight:800; color:#38bdf8;">0 Active Checks</div>
-              <div style="font-size:11px; color:#64748b;">Zero Taxi / Wake Violations</div>
+            <div style="min-width:0; background:linear-gradient(180deg, rgba(6,78,59,0.34) 0%, #0f172a 100%); border:1px solid rgba(16,185,129,0.5); border-radius:10px; padding:11px 14px;">
+              <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:#6ee7b7; font-weight:700;">SAFETY SHIELD STATUS</div>
+              <div style="font-family:'Space Grotesk',sans-serif; font-size:21px; font-weight:700; color:#34d399;">0 VIOLATIONS</div>
+              <div id="liveShieldSub" style="font-size:11px; color:#94a3b8;">0 Active Conflict Overrides</div>
             </div>
+          </div>
+
+          <div style="background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:11px 14px; margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
+              <span style="color:#fca5a5; font-weight:700;">Legacy FCFS Cumulative Burn</span>
+              <span id="barFcfsTxt" style="color:#fca5a5; font-family:'JetBrains Mono',monospace;">0.0 kg</span>
+            </div>
+            <div style="width:100%; height:8px; background:#1e293b; border-radius:99px; overflow:hidden; margin-bottom:8px;">
+              <div id="barFcfs" style="height:100%; width:0%; background:linear-gradient(90deg, #ef4444, #f97316); border-radius:99px;"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
+              <span style="color:#6ee7b7; font-weight:700;">AeroNode RL Cumulative Burn</span>
+              <span id="barRlTxt" style="color:#6ee7b7; font-family:'JetBrains Mono',monospace;">0.0 kg</span>
+            </div>
+            <div style="width:100%; height:8px; background:#1e293b; border-radius:99px; overflow:hidden;">
+              <div id="barRl" style="height:100%; width:0%; background:linear-gradient(90deg, #0284c7, #10b981); border-radius:99px;"></div>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:center; font-size:11px; color:#cbd5e1; background:#0f172a; border:1px solid #1e293b; border-radius:8px; padding:7px 12px; margin-bottom:12px;">
+            <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:9px; height:9px; border-radius:50%; background:#3b82f6;"></span>Gate Hold (Engine Off)</span>
+            <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:9px; height:9px; border-radius:50%; background:#10b981;"></span>Active Taxi</span>
+            <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:9px; height:9px; border-radius:50%; background:#ef4444;"></span>Runway Queue Idling</span>
+            <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:9px; height:9px; border-radius:50%; background:#f59e0b;"></span>Airborne Hold</span>
+            <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:9px; height:9px; border-radius:50%; background:#c084fc;"></span>Takeoff / Landing</span>
+            <span style="display:inline-flex; align-items:center; gap:5px;"><strong style="color:#fff; background:#334155; padding:0 5px; border-radius:4px; font-size:10px;">H</strong>Heavy Wake (+42s)</span>
           </div>
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:12px; margin-bottom:12px;">
-            <div style="min-width:0; overflow:hidden; background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:10px;">
+            <div style="min-width:0; overflow:hidden; background:#0f172a; border:1px solid rgba(239,68,68,0.3); border-radius:12px; padding:10px;">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; font-size:12px; font-weight:700;">
                 <span style="color:#fca5a5;">CLASSIC FCFS (Static Runway Split)</span>
-                <span id="badgeFcfs" style="background:#450a0a; color:#fca5a5; border:1px solid #ef4444; padding:2px 8px; border-radius:99px; font-size:11px; white-space:nowrap;">Fuel: 0.0 kg</span>
+                <span id="badgeFcfs" style="background:#450a0a; color:#fca5a5; border:1px solid #ef4444; padding:2px 9px; border-radius:99px; font-family:'JetBrains Mono',monospace; font-size:11px;">Fuel: 0.0 kg</span>
               </div>
-              <canvas id="canvasFcfs" style="width:100%; max-width:100%; height:auto; background:#070b14; border-radius:8px; border:1px solid #1e293b; cursor:pointer; display:block;"></canvas>
+              <canvas id="canvasFcfs" style="width:100%; height:auto; background:#050914; border-radius:8px; border:1px solid #1e293b; cursor:pointer; display:block;"></canvas>
             </div>
 
-            <div style="min-width:0; overflow:hidden; background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:10px;">
+            <div style="min-width:0; overflow:hidden; background:#0f172a; border:1px solid rgba(16,185,129,0.35); border-radius:12px; padding:10px;">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; font-size:12px; font-weight:700;">
                 <span style="color:#6ee7b7;">AERONODE RL (Gate Hold + 3-Rwy Balance)</span>
-                <span id="badgeRl" style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:2px 8px; border-radius:99px; font-size:11px; white-space:nowrap;">Fuel: 0.0 kg</span>
+                <span id="badgeRl" style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:2px 9px; border-radius:99px; font-family:'JetBrains Mono',monospace; font-size:11px;">Fuel: 0.0 kg</span>
               </div>
-              <canvas id="canvasRl" style="width:100%; max-width:100%; height:auto; background:#070b14; border-radius:8px; border:1px solid #1e293b; cursor:pointer; display:block;"></canvas>
+              <canvas id="canvasRl" style="width:100%; height:auto; background:#050914; border-radius:8px; border:1px solid #1e293b; cursor:pointer; display:block;"></canvas>
             </div>
           </div>
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap:12px;">
             <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:12px;">
-              <div style="font-size:11px; font-weight:700; color:#38bdf8; margin-bottom:6px;">AIRCRAFT TELEMETRY INSPECTOR (Click any plane to highlight route)</div>
+              <div style="font-family:'JetBrains Mono',monospace; font-size:10.5px; font-weight:700; color:#38bdf8; margin-bottom:6px;">AIRCRAFT TELEMETRY INSPECTOR (Click any jet)</div>
               <div id="planeInspector" style="font-size:13px; color:#cbd5e1; line-height:1.5;">
-                Click any aircraft icon on either radar to inspect its wake category, assigned runway, and highlight its exact taxiway path.
+                Click any aircraft on either radar to inspect its wake category, assigned runway, and highlight its exact taxiway route.
               </div>
             </div>
             <div style="min-width:0; background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:12px;">
-              <div style="font-size:11px; font-weight:700; color:#34d399; margin-bottom:6px;">LIVE PPO & SAFETY SHIELD TELEMETRY LOG</div>
-              <div id="simLogBox" style="height:95px; overflow-y:auto; font-family:Consolas, monospace; font-size:11px; color:#94a3b8;"></div>
+              <div style="font-family:'JetBrains Mono',monospace; font-size:10.5px; font-weight:700; color:#34d399; margin-bottom:6px;">LIVE PPO &amp; SAFETY SHIELD TELEMETRY LOG</div>
+              <div id="simLogBox" style="height:98px; overflow-y:auto; font-family:'JetBrains Mono',Consolas,monospace; font-size:11px; color:#94a3b8;"></div>
             </div>
           </div>
         </div>
@@ -782,7 +867,11 @@
       DOM.liveFuelSub = document.getElementById("liveFuelSub");
       DOM.liveCo2Val = document.getElementById("liveCo2Val");
       DOM.liveDelayVal = document.getElementById("liveDelayVal");
-      DOM.liveShieldVal = document.getElementById("liveShieldVal");
+      DOM.liveShieldSub = document.getElementById("liveShieldSub");
+      DOM.barFcfs = document.getElementById("barFcfs");
+      DOM.barRl = document.getElementById("barRl");
+      DOM.barFcfsTxt = document.getElementById("barFcfsTxt");
+      DOM.barRlTxt = document.getElementById("barRlTxt");
       DOM.badgeFcfs = document.getElementById("badgeFcfs");
       DOM.badgeRl = document.getElementById("badgeRl");
       DOM.inspector = document.getElementById("planeInspector");
@@ -796,55 +885,31 @@
       STATIC_BG.airport = createStaticAirportLayer();
 
       DOM.scen.onchange = (e) => {
-        scen = e.target.value;
-        simT = 0;
-        selectedPlane = null;
-        lastRenderedLogKey = "";
-        lastFrameTs = performance.now();
-        renderSim();
+        scen = e.target.value; simT = 0; selectedPlane = null; lastRenderedLogKey = "";
+        lastFrameTs = performance.now(); renderSim();
       };
-
       DOM.playBtn.onclick = () => {
-        isPlaying = !isPlaying;
-        lastFrameTs = performance.now();
+        isPlaying = !isPlaying; lastFrameTs = performance.now();
         DOM.playBtn.innerText = isPlaying ? "Pause" : "Play";
       };
-
-      DOM.speedBtns.forEach(btn => {
-        btn.onclick = () => setSimSpeed(btn.getAttribute("data-speed"));
-      });
-
+      DOM.speedBtns.forEach(btn => { btn.onclick = () => setSimSpeed(btn.getAttribute("data-speed")); });
       DOM.resetBtn.onclick = () => {
-        simT = 0;
-        selectedPlane = null;
-        lastRenderedLogKey = "";
-        lastFrameTs = performance.now();
-        renderSim();
+        simT = 0; selectedPlane = null; lastRenderedLogKey = "";
+        lastFrameTs = performance.now(); renderSim();
       };
-
       DOM.slider.oninput = (e) => {
-        simT = parseFloat(e.target.value);
-        lastFrameTs = performance.now();
-        renderSim();
+        simT = parseFloat(e.target.value); lastFrameTs = performance.now(); renderSim();
       };
 
-      [
-        { id: "canvasFcfs", el: DOM.canvasFcfs },
-        { id: "canvasRl",   el: DOM.canvasRl }
-      ].forEach(({ id, el }) => {
+      [{ id: "canvasFcfs", el: DOM.canvasFcfs }, { id: "canvasRl", el: DOM.canvasRl }].forEach(({ id, el }) => {
         el.onclick = (e) => {
           const rect = el.getBoundingClientRect();
           const clickX = (e.clientX - rect.left) * (900 / rect.width);
           const clickY = (e.clientY - rect.top) * (450 / rect.height);
           const tIdx = Math.min(MAX_SIM_T, Math.floor(simT));
-          const list = id === "canvasFcfs"
-            ? SIM_DATA[scen].fcfs.frames[tIdx].aircraft
-            : SIM_DATA[scen].rl.frames[tIdx].aircraft;
-
+          const list = id === "canvasFcfs" ? SIM_DATA[scen].fcfs.frames[tIdx].aircraft : SIM_DATA[scen].rl.frames[tIdx].aircraft;
           let hit = null;
-          list.forEach(ac => {
-            if (Math.hypot(ac.x - clickX, ac.y - clickY) < 28) hit = ac;
-          });
+          list.forEach(ac => { if (Math.hypot(ac.x - clickX, ac.y - clickY) < 28) hit = ac; });
           if (hit) {
             selectedPlane = { id: hit.id, panel: id };
             DOM.inspector.innerHTML = `
@@ -879,13 +944,7 @@
     }, 150);
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) lastFrameTs = performance.now();
-  });
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bootSimulator);
-  } else {
-    bootSimulator();
-  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) lastFrameTs = performance.now(); });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootSimulator);
+  else bootSimulator();
 })();
